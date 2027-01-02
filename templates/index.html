@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfare, your AI travel planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+:root{--sky:#1746a2;--night:#0d2559;--sun:#ffc93c;--paper:#fff;--ink:#14213d;--mist:#eef3fb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--ink);font:16px/1.65 "Instrument Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1}
+header{background:linear-gradient(var(--night),var(--sky));color:#fff;padding:28px 20px 150px}
+.wrap{max-width:880px;margin:auto}
+.brand{font:800 1.3rem "Bricolage Grotesque",sans-serif}
+h1{font-size:clamp(2.6rem,8vw,5.2rem);margin:56px 0 12px;letter-spacing:-.03em}
+header p{max-width:46ch;margin:0;font-size:1.1rem;opacity:.85}
+main{padding:0 20px 80px}
+.ticket{position:relative;z-index:2;margin-top:-100px;background:var(--paper);border-radius:22px;box-shadow:0 24px 60px -24px #0d255980;display:grid;grid-template-columns:1fr 200px}
+.fields{padding:24px}
+label{font-weight:600}
+textarea{width:100%;min-height:110px;margin:8px 0 12px;padding:14px;border:2px solid #d5dfef;border-radius:12px;font:inherit;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:var(--mist);border:0;border-radius:99px;padding:6px 14px;font:inherit;font-size:.9rem;color:var(--sky);cursor:pointer}
+.stub{position:relative;border-left:3px dashed var(--mist);background:var(--sun);border-radius:0 22px 22px 0;display:flex}
+.stub button{flex:1;background:none;border:0;border-radius:inherit;font:800 1.5rem/1.15 "Bricolage Grotesque",sans-serif;color:var(--night);cursor:pointer;padding:24px}
+.stub button:disabled{cursor:wait;opacity:.55}
+:focus-visible{outline:3px solid #ff7a1a;outline-offset:2px}
+#route{display:none;margin:40px 0;padding:0;list-style:none;grid-template-columns:repeat(4,1fr);position:relative}
+#route li{text-align:center;position:relative;font-size:.92rem;padding-top:34px;color:#6b7a99}
+#route li::before{content:"";position:absolute;top:5px;left:calc(50% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #b8c6e0;z-index:1}
+#route li+li::after{content:"";position:absolute;top:13px;right:50%;width:100%;border-top:3px dashed #b8c6e0}
+#route li.done{color:var(--ink);font-weight:600}
+#route li.done::before{background:var(--sun);border-color:var(--night)}
+#route li.now{color:var(--sky);font-weight:600}
+#route li.now::before{border-color:var(--sky);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 9px #1746a22e}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#error{display:none;background:#ffe5e0;color:#8c1d0c;padding:14px 18px;border-radius:12px;margin-top:24px}
+#result{display:none;background:var(--paper);border-radius:22px;padding:clamp(20px,5vw,52px);overflow-wrap:anywhere}
+#result h1,#result h2,#result h3{color:var(--night);margin:1.6em 0 .5em;letter-spacing:0}
+#result h1{font-size:2rem}#result h2{font-size:1.6rem;border-bottom:3px solid var(--sun);padding-bottom:8px}
+#result table{display:block;overflow-x:auto;border-collapse:collapse}
+#result td,#result th{border:1px solid #d5dfef;padding:8px 12px;text-align:left}
+.tools{display:none;gap:10px;justify-content:flex-end;margin:24px 0 12px}
+.tools button{background:var(--night);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
+@media(max-width:640px){.ticket{grid-template-columns:1fr}.stub{border-radius:0 0 22px 22px;border-left:0;border-top:3px dashed var(--mist)}#route li{font-size:.75rem}}
+@media print{header,.ticket,#scene,#route,.tools{display:none!important}body{background:#fff}#result{padding:0}}
+header{position:relative;overflow:hidden}header .wrap{position:relative;z-index:1}
+.cloud{position:absolute;width:140px;height:40px;border-radius:40px;background:#fff;opacity:.14;animation:drift 38s linear infinite;left:-220px}
+.cloud::before{content:"";position:absolute;width:70px;height:70px;border-radius:50%;background:inherit;left:34px;top:-32px}
+@keyframes drift{to{transform:translateX(calc(100vw + 400px))}}
+#scene{display:none;margin:36px 0 12px;border-radius:22px;overflow:hidden;position:relative;background:#8fd0ff;transition:background 2s}
+#scene svg{display:block;width:100%}
+#scene .cloud{opacity:.8;animation-duration:14s}
+#status{position:absolute;top:14px;left:18px;font-weight:600;color:var(--night)}
+#scene.dusk #status{color:#fff}
+.hills{animation:roll 12s linear infinite}
+@keyframes roll{to{transform:translateX(-800px)}}
+#scene.landed .hills,#scene.landed .cloud,#scene.halt *{animation-play-state:paused}
+#route{margin-top:12px}
+#result.arrive{animation:arrive .9s ease-out}
+@keyframes arrive{from{opacity:0;transform:translateY(50px)}}
+.pass{background:var(--night);color:#fff;border-radius:16px;padding:20px 24px;border-right:14px dashed var(--sun)}
+.pass b{display:block;font:800 1.6rem "Bricolage Grotesque",sans-serif}
+#result details{margin-top:16px;border:2px solid #d5dfef;border-radius:14px;padding:0 18px}
+#result summary{cursor:pointer;padding:14px 0;font:800 1.25rem "Bricolage Grotesque",sans-serif;color:var(--night)}
+#result details[open]>summary{border-bottom:3px solid var(--sun)}
+#result details.day{border:0;border-left:3px dashed var(--sky);border-radius:0;margin:0 0 0 8px;padding:0 0 4px 22px;position:relative}
+#result .day::before{content:"";position:absolute;left:-10px;top:20px;width:11px;height:11px;border:3px solid var(--night);border-radius:50%;background:var(--sun)}
+#result .day>summary{font-size:1.05rem;border:0}
+</style>
+</head>
+<body>
+<header>
+<i class="cloud" style="top:40px"></i><i class="cloud" style="top:170px;animation-delay:-20s"></i><i class="cloud" style="top:260px;animation-delay:-9s;animation-duration:55s"></i>
+<div class="wrap">
+  <div class="brand">✈ Wayfare</div>
+  <h1>Where to next?</h1>
+  <p>Describe your trip. Get flights, hotels, a day-by-day plan and a budget estimate.</p>
+</div></header>
+<main class="wrap">
+  <form class="ticket" id="form">
+    <div class="fields">
+      <label for="query">Your trip</label>
+      <textarea id="query" required minlength="3" maxlength="2000" placeholder="5 days in Tokyo from Delhi in April, two people, mid-range budget"></textarea>
+      <div class="chips" aria-label="Example trips">
+        <button type="button">A weekend in Paris from London</button>
+        <button type="button">7 days in Bali for a couple, on a budget</button>
+        <button type="button">Family trip to Dubai from Mumbai, 4 nights</button>
+      </div>
+    </div>
+    <div class="stub"><button id="go">Plan my trip</button></div>
+  </form>
+  <div id="error" role="alert"></div>
+  <div id="scene">
+    <div id="status" aria-live="polite"></div>
+    <i class="cloud" style="top:50px"></i><i class="cloud" style="top:120px;animation-delay:-7s"></i>
+    <svg viewBox="0 0 800 280" aria-hidden="true">
+      <circle id="sun" cx="690" cy="60" r="30" fill="#ffc93c" style="transition:transform 2s"/>
+      <g class="hills" fill="#4c9a8a"><path d="M0 240 Q100 190 200 240 T400 240 T600 240 T800 240 V280 H0Z"/><path transform="translate(800)" d="M0 240 Q100 190 200 240 T400 240 T600 240 T800 240 V280 H0Z"/></g>
+      <path id="path" d="M60 235 C200 20 600 20 740 235" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>
+      <g fill="#0d2559"><circle cx="60" cy="235" r="8"/><circle cx="740" cy="235" r="8"/></g>
+      <g id="plane"><path d="M30 0Q26-6 14-6H4L-12-30H-20L-11-6H-22L-29-16H-34L-30 0L-34 16H-29L-22 6H-11L-20 30H-12L4 6H14Q26 6 30 0Z" fill="#fff" stroke="#0d2559" stroke-width="2"/></g>
+    </svg>
+  </div>
+  <ol id="route" aria-live="polite">
+    <li data-node="flight_agent">Finding flights</li>
+    <li data-node="hotel_agent">Searching hotels</li>
+    <li data-node="itinerary_agent">Building itinerary</li>
+    <li data-node="final_agent">Finishing your plan</li>
+  </ol>
+  <div class="tools" id="tools">
+    <button id="copy">Copy plan</button>
+    <button onclick="print()">Save as PDF</button>
+  </div>
+  <article id="result"></article>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const steps = [...document.querySelectorAll('#route li')];
+let answer = '', threadId = null;
+let pos = 0, goal = 0, limit = 0, frame;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const says = ['Taking off. Looking for flights', 'Cruising. Checking hotels', 'Sightseeing. Planning your days', 'Descending. Packing up your plan', 'Landed. Enjoy your trip!'];
+
+function draw() {
+  const path = $('path'), len = path.getTotalLength();
+  const a = path.getPointAtLength(pos * len), b = path.getPointAtLength(Math.min(len, pos * len + 2));
+  const c = path.getPointAtLength(Math.max(0, pos * len - 2));
+  const angle = Math.atan2(b.y - c.y, b.x - c.x) * 180 / Math.PI;
+  $('plane').setAttribute('transform', `translate(${a.x} ${a.y}) rotate(${angle})`);
+}
+function tick() {
+  goal = Math.min(limit, goal + .0004);   // keeps drifting while an agent works
+  pos = calm ? goal : pos + (goal - pos) * .025;
+  draw();
+  if (pos < .997) return void (frame = requestAnimationFrame(tick));
+  pos = 1; draw();
+  land();
+}
+function progress(n) {
+  goal = Math.max(goal, n / 4);
+  limit = n < 4 ? n / 4 + .18 : 1;
+  if (n === 4) goal = 1;
+  if (n < 4) $('status').textContent = says[n];
+  $('scene').style.background = ['#8fd0ff', '#a8dcff', '#c7e4ff', '#ffb38a', '#6a5a9e'][n];
+  $('sun').style.transform = `translateY(${n * 28}px)`;
+  $('scene').classList.toggle('dusk', n === 4);
+}
+function takeOff() {
+  cancelAnimationFrame(frame);
+  pos = goal = 0;
+  $('scene').className = '';
+  $('scene').style.display = 'block';
+  progress(0);
+  tick();
+  $('scene').scrollIntoView({behavior: 'smooth'});
+}
+function land() {
+  $('status').textContent = says[4];
+  $('scene').classList.add('landed');
+  setTimeout(() => {
+    if (!answer) return;
+    $('result').style.display = 'block';
+    $('result').className = 'arrive';
+    $('tools').style.display = 'flex';
+    $('tools').scrollIntoView({behavior: 'smooth'});
+  }, 900);
+}
+
+document.querySelectorAll('.chips button').forEach(b =>
+  b.onclick = () => { $('query').value = b.textContent; $('query').focus(); });
+
+function fail(message) {
+  $('error').textContent = message;
+  $('error').style.display = 'block';
+  steps.forEach(s => s.classList.remove('now'));
+  cancelAnimationFrame(frame);
+  $('scene').classList.add('halt');
+  $('status').textContent = 'Flight interrupted';
+}
+
+// Groups the plan into collapsible sections, with each day as a timeline stop
+function journal(query) {
+  const box = $('result'), nodes = [...box.childNodes];
+  const names = /^\W*(\d\.\s*)?(trip summary|flight|hotel|day.by.day|estimated budget|final recommend)/i;
+  box.textContent = '';
+  const pass = document.createElement('div');
+  pass.className = 'pass';
+  pass.innerHTML = '<b>✈ Your boarding pass</b><span></span>';
+  pass.lastChild.textContent = query;
+  box.append(pass);
+  let section = null, day = null;
+  for (const node of nodes) {
+    const text = node.textContent.trim();
+    const titled = /^H[1-4]$/.test(node.tagName) || (node.tagName === 'P' && node.firstElementChild?.textContent.trim() === text);
+    const isDay = titled && /^\W*day\s*\d+/i.test(text);
+    const isSection = titled && !isDay && names.test(text);
+    if (isDay || isSection) {
+      const d = document.createElement('details'), title = document.createElement('summary');
+      title.textContent = text;
+      d.append(title);
+      d.open = true;
+      if (isDay) {
+        d.className = 'day';
+        d.open = !section?.querySelector('.day');
+        (section || box).append(d);
+        day = d;
+      } else {
+        box.append(d);
+        section = d;
+        day = null;
+      }
+    } else (day || section || box).append(node);
+  }
+}
+
+function handle(e) {
+  if (e.type === 'error') return fail(e.message);
+  const i = steps.findIndex(s => s.dataset.node === e.node);
+  steps[i].className = 'done';
+  if (steps[i + 1]) steps[i + 1].className = 'now';
+  if (e.answer) {
+    answer = e.answer;
+    threadId = e.thread_id;
+    $('result').innerHTML = DOMPurify.sanitize(marked.parse(answer));
+    journal($('query').value.trim());
+  }
+  progress(i + 1);
+}
+
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  $('go').disabled = true;
+  $('go').textContent = 'Planning…';
+  ['error', 'result', 'tools'].forEach(id => $(id).style.display = 'none');
+  steps.forEach(s => s.className = '');
+  steps[0].className = 'now';
+  $('route').style.display = 'grid';
+  answer = '';
+  takeOff();
+  let finished = false;
+  try {
+    const res = await fetch('/api/plan', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query: $('query').value.trim(), thread_id: threadId})
+    });
+    if (!res.ok) throw new Error('The server rejected the request (' + res.status + '). Check your trip description.');
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const l of lines.filter(Boolean)) {
+        const e = JSON.parse(l);
+        if (e.answer || e.type === 'error') finished = true;
+        handle(e);
+      }
+    }
+    if (!finished) fail('The connection ended early. Try again.');
+  } catch (err) {
+    fail(err.message);
+  } finally {
+    $('go').disabled = false;
+    $('go').textContent = 'Plan my trip';
+  }
+};
+
+addEventListener('beforeprint', () =>
+  document.querySelectorAll('#result details').forEach(d => d.open = true));
+
+$('copy').onclick = async () => {
+  await navigator.clipboard.writeText(answer);
+  $('copy').textContent = 'Copied';
+  setTimeout(() => $('copy').textContent = 'Copy plan', 1500);
+};
+</script>
+</body>
+</html>
